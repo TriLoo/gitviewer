@@ -1,0 +1,127 @@
+{
+  "name": "gitviewer",
+  "displayName": "Git Viewer",
+  "description": "Browse commits, file history, and diffs from any git repo in the workspace.",
+  "version": "0.0.1",
+  "publisher": "local",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "SCM Providers",
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "gitviewer",
+          "title": "Git Viewer",
+          "icon": "$(git-commit)"
+        }
+      ]
+    },
+    "views": {
+      "gitviewer": [
+        {
+          "id": "gitviewer.commits",
+          "name": "Commits",
+          "icon": "$(git-commit)"
+        },
+        {
+          "id": "gitviewer.fileHistory",
+          "name": "File History",
+          "icon": "$(history)"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "gitviewer.commits",
+        "contents": "No git repository detected in the open workspace.\nOpen a folder that contains a git repository to browse commits."
+      },
+      {
+        "view": "gitviewer.fileHistory",
+        "contents": "Open a file inside a git repository to see its commit history."
+      }
+    ],
+    "commands": [
+      {
+        "command": "gitviewer.refresh",
+        "title": "Refresh",
+        "category": "Git Viewer",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "gitviewer.selectRepository",
+        "title": "Select Repository",
+        "category": "Git Viewer",
+        "icon": "$(repo)"
+      },
+      {
+        "command": "gitviewer.openChange",
+        "title": "Open Change (Diff)",
+        "category": "Git Viewer"
+      },
+      {
+        "command": "gitviewer.markCommitForComparison",
+        "title": "Select Commit for Compare",
+        "category": "Git Viewer"
+      },
+      {
+        "command": "gitviewer.compareWithMarkedCommit",
+        "title": "Compare with Selected Commit",
+        "category": "Git Viewer"
+      },
+      {
+        "command": "gitviewer.viewFileAtCommit",
+        "title": "View File at this Commit",
+        "category": "Git Viewer"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "gitviewer.selectRepository",
+          "when": "view == gitviewer.commits",
+          "group": "navigation@1"
+        },
+        {
+          "command": "gitviewer.refresh",
+          "when": "view == gitviewer.commits",
+          "group": "navigation@2"
+        },
+        {
+          "command": "gitviewer.refresh",
+          "when": "view == gitviewer.fileHistory",
+          "group": "navigation@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "gitviewer.markCommitForComparison",
+          "when": "viewItem == gitviewer.commit",
+          "group": "1_compare@1"
+        },
+        {
+          "command": "gitviewer.compareWithMarkedCommit",
+          "when": "viewItem == gitviewer.commit && gitviewer.hasMarkedCommit",
+          "group": "1_compare@2"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.4.0"
+  }
+}
