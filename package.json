@@ -38,6 +38,11 @@
           "icon": "$(git-commit)"
         },
         {
+          "id": "gitviewer.compare",
+          "name": "Compare",
+          "icon": "$(git-compare)"
+        },
+        {
           "id": "gitviewer.fileHistory",
           "name": "File History",
           "icon": "$(history)"
@@ -52,6 +57,10 @@
       {
         "view": "gitviewer.commits",
         "contents": "No git repository detected in the open workspace.\nOpen a folder that contains a git repository to browse commits."
+      },
+      {
+        "view": "gitviewer.compare",
+        "contents": "Pick two commits to compare.\nClick the compare-mode button on the Commits view, then click two commits — or right-click a commit › Select Commit for Compare."
       },
       {
         "view": "gitviewer.fileHistory",
@@ -82,6 +91,29 @@
         "category": "Git Viewer"
       },
       {
+        "command": "gitviewer.openCompareFile",
+        "title": "Open Change (Diff)",
+        "category": "Git Viewer"
+      },
+      {
+        "command": "gitviewer.enableCompareMode",
+        "title": "Compare Mode: On (click two commits)",
+        "category": "Git Viewer",
+        "icon": "$(git-compare)"
+      },
+      {
+        "command": "gitviewer.disableCompareMode",
+        "title": "Compare Mode: Off",
+        "category": "Git Viewer",
+        "icon": "$(close)"
+      },
+      {
+        "command": "gitviewer.clearCompareView",
+        "title": "Clear Comparison",
+        "category": "Git Viewer",
+        "icon": "$(clear-all)"
+      },
+      {
         "command": "gitviewer.markCommitForComparison",
         "title": "Select Commit for Compare",
         "category": "Git Viewer",
@@ -107,6 +139,16 @@
     "menus": {
       "view/title": [
         {
+          "command": "gitviewer.enableCompareMode",
+          "when": "view == gitviewer.commits && !gitviewer.compareMode",
+          "group": "navigation@0"
+        },
+        {
+          "command": "gitviewer.disableCompareMode",
+          "when": "view == gitviewer.commits && gitviewer.compareMode",
+          "group": "navigation@0"
+        },
+        {
           "command": "gitviewer.selectRepository",
           "when": "view == gitviewer.commits",
           "group": "navigation@1"
@@ -114,6 +156,16 @@
         {
           "command": "gitviewer.refresh",
           "when": "view == gitviewer.commits",
+          "group": "navigation@2"
+        },
+        {
+          "command": "gitviewer.clearCompareView",
+          "when": "view == gitviewer.compare",
+          "group": "navigation@1"
+        },
+        {
+          "command": "gitviewer.refresh",
+          "when": "view == gitviewer.compare",
           "group": "navigation@2"
         },
         {

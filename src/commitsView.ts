@@ -1,19 +1,36 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { ChangedFile, Commit, getCommitFiles, getLog, getParent } from './git';
+import { ChangedFile, Commit, getCommitFilesWithStats, getLog, getParent } from './git';
 import { makeUri } from './contentProvider';
 
 type Node = CommitNode | FileNode | MessageNode;
 
 export class CommitNode extends vscode.TreeItem {
-  constructor(public readonly commit: Commit, public readonly repoRoot: string, isMarked = false) {
-    super(commit.subject, vscode.TreeItemCollapsibleState.Collapsed);
+  constructor(
+    public readonly commit: Commit,
+    public readonly repoRoot: string,
+    isMarked = false,
+    compareMode = false,
+  ) {
+    super(
+      commit.subject,
+      compareMode
+        ? vscode.TreeItemCollapsibleState.None
+        : vscode.TreeItemCollapsibleState.Collapsed,
+    );
     this.description = `${commit.shortHash} · ${commit.author} · ${commit.relativeDate}`;
     this.tooltip = `${commit.hash}\n${commit.author} <${commit.date}>\n\n${commit.subject}`;
     this.iconPath = new vscode.ThemeIcon(isMarked ? 'check' : 'git-commit');
     this.contextValue = 'gitviewer.commit';
     if (isMarked) {
-      this.description = `✓ compare base · ${this.description}`;
+      this.description = `✓ base · ${this.description}`;
+    }
+    if (compareMode) {
+      this.command = {
+        command: 'gitviewer.pickCompareCommit',
+        title: 'Pick for Compare',
+        arguments: [this],
+      };
     }
   }
 }
@@ -25,16 +42,34 @@ export class FileNode extends vscode.TreeItem {
     public readonly hash: string,
   ) {
     super(path.basename(file.path), vscode.TreeItemCollapsibleState.None);
-    this.description = file.path;
+    this.description = describeFile(file);
     this.resourceUri = vscode.Uri.file(path.join(repoRoot, file.path));
     this.iconPath = statusIcon(file.status);
     this.contextValue = 'gitviewer.file';
+    this.tooltip = `${file.path}  (+${file.additions ?? 0} / -${file.deletions ?? 0})`;
     this.command = {
       command: 'gitviewer.openChange',
       title: 'Open Change',
       arguments: [repoRoot, hash, file],
     };
   }
+}
+
+function describeFile(file: ChangedFile): string {
+  const dir = path.dirname(file.path);
+  const loc = dir === '.' ? '' : dir + '/';
+  const stats: string[] = [];
+  if (file.additions === undefined && file.deletions === undefined) {
+    stats.push('bin');
+  } else {
+    if ((file.additions ?? 0) > 0) {
+      stats.push(`+${file.additions}`);
+    }
+    if ((file.deletions ?? 0) > 0) {
+      stats.push(`-${file.deletions}`);
+    }
+  }
+  return stats.length ? `${loc}  ${stats.join(' ')}` : loc;
 }
 
 class MessageNode extends vscode.TreeItem {
@@ -63,10 +98,20 @@ export class CommitsProvider implements vscode.TreeDataProvider<Node> {
 
   private repoRoot: string | undefined;
   private markedHash: string | undefined;
+  private compareMode = false;
 
   setRepository(repoRoot: string | undefined): void {
     this.repoRoot = repoRoot;
     this.refresh();
+  }
+
+  setCompareMode(on: boolean): void {
+    this.compareMode = on;
+    this.refresh();
+  }
+
+  isCompareMode(): boolean {
+    return this.compareMode;
   }
 
   setMarkedHash(hash: string | undefined): void {
@@ -96,13 +141,15 @@ export class CommitsProvider implements vscode.TreeDataProvider<Node> {
         if (commits.length === 0) {
           return [new MessageNode('No commits in this repository.')];
         }
-        return commits.map((c) => new CommitNode(c, this.repoRoot!, c.hash === this.markedHash));
+        return commits.map(
+          (c) => new CommitNode(c, this.repoRoot!, c.hash === this.markedHash, this.compareMode),
+        );
       } catch (err) {
         return [new MessageNode(`git log failed: ${(err as Error).message}`)];
       }
     }
     if (element instanceof CommitNode) {
-      const files = await getCommitFiles(element.repoRoot, element.commit.hash);
+      const files = await getCommitFilesWithStats(element.repoRoot, element.commit.hash);
       if (files.length === 0) {
         return [new MessageNode('No file changes (merge or empty commit).')];
       }

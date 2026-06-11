@@ -43,6 +43,7 @@ const commitsView_1 = require("./commitsView");
 const fileHistoryView_1 = require("./fileHistoryView");
 const overviewView_1 = require("./overviewView");
 const overviewDecorations_1 = require("./overviewDecorations");
+const compareView_1 = require("./compareView");
 const diffHelpers_1 = require("./diffHelpers");
 let markedCommit;
 async function activate(context) {
@@ -50,30 +51,78 @@ async function activate(context) {
     const fileHistoryProvider = new fileHistoryView_1.FileHistoryProvider();
     const overviewDecorations = new overviewDecorations_1.OverviewDecorationProvider();
     const overviewProvider = new overviewView_1.OverviewProvider(overviewDecorations);
-    context.subscriptions.push(vscode.workspace.registerTextDocumentContentProvider(contentProvider_1.SCHEME, new contentProvider_1.GitContentProvider()), vscode.window.registerFileDecorationProvider(overviewDecorations), vscode.window.registerTreeDataProvider('gitviewer.overview', overviewProvider), vscode.window.registerTreeDataProvider('gitviewer.commits', commitsProvider), vscode.window.registerTreeDataProvider('gitviewer.fileHistory', fileHistoryProvider));
+    const compareDecorations = new overviewDecorations_1.OverviewDecorationProvider();
+    const compareProvider = new compareView_1.CompareProvider(compareDecorations);
+    context.subscriptions.push(vscode.workspace.registerTextDocumentContentProvider(contentProvider_1.SCHEME, new contentProvider_1.GitContentProvider()), vscode.window.registerFileDecorationProvider(overviewDecorations), vscode.window.registerFileDecorationProvider(compareDecorations), vscode.window.registerTreeDataProvider('gitviewer.overview', overviewProvider), vscode.window.registerTreeDataProvider('gitviewer.commits', commitsProvider), vscode.window.registerTreeDataProvider('gitviewer.compare', compareProvider), vscode.window.registerTreeDataProvider('gitviewer.fileHistory', fileHistoryProvider));
     // Pick an initial repository and react to workspace changes.
     await pickInitialRepository(commitsProvider, overviewProvider);
     context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => pickInitialRepository(commitsProvider, overviewProvider)));
-    // File History follows the active editor.
+    // File History follows the active editor, but only real on-disk files.
+    // Opening a diff makes the active editor a virtual document (e.g. our own
+    // gitviewer:// URIs); ignoring those keeps the history of the last real file
+    // visible instead of clearing it.
     const syncFileHistory = (editor) => {
+        if (editor && editor.document.uri.scheme !== 'file') {
+            return;
+        }
         void fileHistoryProvider.setFile(editor?.document.uri.fsPath);
     };
     syncFileHistory(vscode.window.activeTextEditor);
     context.subscriptions.push(vscode.window.onDidChangeActiveTextEditor(syncFileHistory));
-    context.subscriptions.push(vscode.commands.registerCommand('gitviewer.refresh', () => {
-        overviewProvider.refresh();
-        commitsProvider.refresh();
-        fileHistoryProvider.refresh();
-    }), vscode.commands.registerCommand('gitviewer.selectRepository', () => selectRepository(commitsProvider, overviewProvider)), vscode.commands.registerCommand('gitviewer.openChange', (repoRoot, hash, file) => (0, commitsView_1.openCommitChange)(repoRoot, hash, file)), vscode.commands.registerCommand('gitviewer.openWorkingChange', (repoRoot, file) => (0, diffHelpers_1.openWorkingChange)(repoRoot, file)), vscode.commands.registerCommand('gitviewer.openFileChangeAtCommit', (repoRoot, hash, repoRelPath) => (0, fileHistoryView_1.openFileChangeAtCommit)(repoRoot, hash, repoRelPath)), vscode.commands.registerCommand('gitviewer.markCommitForComparison', (node) => {
+    const setMarked = (node) => {
         markedCommit = { repoRoot: node.repoRoot, commit: node.commit };
         void vscode.commands.executeCommand('setContext', 'gitviewer.hasMarkedCommit', true);
         commitsProvider.setMarkedHash(node.commit.hash);
-        vscode.window.setStatusBarMessage(`Git Viewer: ${node.commit.shortHash} marked — right-click another commit › Compare`, 5000);
-    }), vscode.commands.registerCommand('gitviewer.clearComparisonMark', () => {
+    };
+    const clearMarked = () => {
         markedCommit = undefined;
         void vscode.commands.executeCommand('setContext', 'gitviewer.hasMarkedCommit', false);
         commitsProvider.setMarkedHash(undefined);
-    }), vscode.commands.registerCommand('gitviewer.compareWithMarkedCommit', (node) => {
+    };
+    context.subscriptions.push(vscode.commands.registerCommand('gitviewer.refresh', () => {
+        overviewProvider.refresh();
+        commitsProvider.refresh();
+        compareProvider.refresh?.();
+        fileHistoryProvider.refresh();
+    }), vscode.commands.registerCommand('gitviewer.selectRepository', () => selectRepository(commitsProvider, overviewProvider, compareProvider, clearMarked)), vscode.commands.registerCommand('gitviewer.openChange', (repoRoot, hash, file) => (0, commitsView_1.openCommitChange)(repoRoot, hash, file)), vscode.commands.registerCommand('gitviewer.openWorkingChange', (repoRoot, file) => (0, diffHelpers_1.openWorkingChange)(repoRoot, file)), vscode.commands.registerCommand('gitviewer.openFileChangeAtCommit', (repoRoot, hash, repoRelPath) => (0, fileHistoryView_1.openFileChangeAtCommit)(repoRoot, hash, repoRelPath)), vscode.commands.registerCommand('gitviewer.openCompareFile', (file) => {
+        const state = compareProvider.getState();
+        if (state) {
+            return (0, compareView_1.openCompareFile)(state, file);
+        }
+    }), 
+    // Toggle compare mode: in this mode a single left-click picks commits.
+    vscode.commands.registerCommand('gitviewer.enableCompareMode', () => {
+        commitsProvider.setCompareMode(true);
+        void vscode.commands.executeCommand('setContext', 'gitviewer.compareMode', true);
+        vscode.window.setStatusBarMessage('Git Viewer: compare mode ON — click a commit to set base, then click another', 5000);
+    }), vscode.commands.registerCommand('gitviewer.disableCompareMode', () => {
+        commitsProvider.setCompareMode(false);
+        void vscode.commands.executeCommand('setContext', 'gitviewer.compareMode', false);
+        clearMarked();
+    }), 
+    // Left-click handler while in compare mode: 1st click = base, 2nd = compare.
+    vscode.commands.registerCommand('gitviewer.pickCompareCommit', (node) => {
+        if (!markedCommit) {
+            setMarked(node);
+            vscode.window.setStatusBarMessage(`Git Viewer: base ${node.commit.shortHash} — click another commit to compare`, 5000);
+            return;
+        }
+        if (markedCommit.commit.hash === node.commit.hash) {
+            // Clicking the base again clears it.
+            clearMarked();
+            return;
+        }
+        if (markedCommit.repoRoot !== node.repoRoot) {
+            vscode.window.showWarningMessage('The two commits belong to different repositories.');
+            return;
+        }
+        const base = markedCommit.commit;
+        void compareProvider.show(node.repoRoot, base, node.commit);
+        clearMarked();
+    }), vscode.commands.registerCommand('gitviewer.markCommitForComparison', (node) => {
+        setMarked(node);
+        vscode.window.setStatusBarMessage(`Git Viewer: ${node.commit.shortHash} marked — right-click another commit › Compare`, 5000);
+    }), vscode.commands.registerCommand('gitviewer.clearComparisonMark', () => clearMarked()), vscode.commands.registerCommand('gitviewer.compareWithMarkedCommit', (node) => {
         if (!markedCommit) {
             vscode.window.showWarningMessage('No commit selected for comparison yet.');
             return;
@@ -82,8 +131,10 @@ async function activate(context) {
             vscode.window.showWarningMessage('The two commits belong to different repositories.');
             return;
         }
-        return compareCommits(markedCommit.commit, node.commit, node.repoRoot);
-    }));
+        const base = markedCommit.commit;
+        clearMarked();
+        return compareProvider.show(node.repoRoot, base, node.commit);
+    }), vscode.commands.registerCommand('gitviewer.clearCompareView', () => compareProvider.clear()));
 }
 function deactivate() {
     // no-op
@@ -96,7 +147,7 @@ async function pickInitialRepository(commits, overview) {
     commits.setRepository(repos[0]);
     overview.setRepository(repos[0]);
 }
-async function selectRepository(commits, overview) {
+async function selectRepository(commits, overview, compare, clearMarked) {
     const repos = await (0, git_1.discoverRepositories)();
     if (repos.length === 0) {
         vscode.window.showInformationMessage('No git repositories found in the workspace.');
@@ -106,52 +157,9 @@ async function selectRepository(commits, overview) {
     if (picked) {
         commits.setRepository(picked.repo);
         overview.setRepository(picked.repo);
-    }
-}
-/**
- * Compare two arbitrary commits. Lists changed files in a QuickPick; selecting
- * one opens a diff of that file between the two commits (from:file vs to:file).
- */
-async function compareCommits(from, to, repoRoot) {
-    let files;
-    try {
-        files = await (0, git_1.getDiffFiles)(repoRoot, from.hash, to.hash);
-    }
-    catch (err) {
-        vscode.window.showErrorMessage(`git diff failed: ${err.message}`);
-        return;
-    }
-    if (files.length === 0) {
-        vscode.window.showInformationMessage(`No differences between ${from.shortHash} and ${to.shortHash}.`);
-        return;
-    }
-    const picked = await vscode.window.showQuickPick(files.map((f) => ({
-        label: `${statusGlyph(f.status)} ${path.basename(f.path)}`,
-        description: f.path,
-        file: f,
-    })), {
-        placeHolder: `${files.length} changed file(s): ${from.shortHash} → ${to.shortHash} — pick one to diff`,
-        matchOnDescription: true,
-    });
-    if (!picked) {
-        return;
-    }
-    const f = picked.file;
-    const beforePath = f.oldPath ?? f.path;
-    const left = (0, contentProvider_1.makeUri)(repoRoot, f.status === 'A' ? '' : from.hash, beforePath, `${beforePath} @ ${from.shortHash}`);
-    const right = (0, contentProvider_1.makeUri)(repoRoot, f.status === 'D' ? '' : to.hash, f.path, `${f.path} @ ${to.shortHash}`);
-    await vscode.commands.executeCommand('vscode.diff', left, right, `${path.basename(f.path)} (${from.shortHash} ↔ ${to.shortHash})`);
-}
-function statusGlyph(status) {
-    switch (status) {
-        case 'A':
-            return '[+]';
-        case 'D':
-            return '[-]';
-        case 'R':
-            return '[R]';
-        default:
-            return '[M]';
+        // A comparison from another repo is no longer valid.
+        compare.clear();
+        clearMarked();
     }
 }
 //# sourceMappingURL=extension.js.map
