@@ -93,6 +93,9 @@ class FileHistoryProvider {
     refresh() {
         this._onDidChange.fire(undefined);
     }
+    hasFile() {
+        return this.repoRoot !== undefined && this.repoRelPath !== undefined;
+    }
     getTreeItem(element) {
         return element;
     }

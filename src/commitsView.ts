@@ -5,11 +5,13 @@ import { makeUri } from './contentProvider';
 
 type Node = CommitNode | FileNode | MessageNode;
 
+export type CommitMark = 'base' | 'target' | undefined;
+
 export class CommitNode extends vscode.TreeItem {
   constructor(
     public readonly commit: Commit,
     public readonly repoRoot: string,
-    isMarked = false,
+    mark: CommitMark = undefined,
     compareMode = false,
   ) {
     super(
@@ -20,10 +22,21 @@ export class CommitNode extends vscode.TreeItem {
     );
     this.description = `${commit.shortHash} · ${commit.author} · ${commit.relativeDate}`;
     this.tooltip = `${commit.hash}\n${commit.author} <${commit.date}>\n\n${commit.subject}`;
-    this.iconPath = new vscode.ThemeIcon(isMarked ? 'check' : 'git-commit');
     this.contextValue = 'gitviewer.commit';
-    if (isMarked) {
-      this.description = `✓ base · ${this.description}`;
+    if (mark === 'base') {
+      this.iconPath = new vscode.ThemeIcon(
+        'arrow-right',
+        new vscode.ThemeColor('charts.blue'),
+      );
+      this.description = `◀ base · ${this.description}`;
+    } else if (mark === 'target') {
+      this.iconPath = new vscode.ThemeIcon(
+        'check',
+        new vscode.ThemeColor('charts.green'),
+      );
+      this.description = `▶ target · ${this.description}`;
+    } else {
+      this.iconPath = new vscode.ThemeIcon('git-commit');
     }
     if (compareMode) {
       this.command = {
@@ -97,7 +110,8 @@ export class CommitsProvider implements vscode.TreeDataProvider<Node> {
   readonly onDidChangeTreeData = this._onDidChange.event;
 
   private repoRoot: string | undefined;
-  private markedHash: string | undefined;
+  private baseHash: string | undefined;
+  private targetHash: string | undefined;
   private compareMode = false;
 
   setRepository(repoRoot: string | undefined): void {
@@ -114,8 +128,9 @@ export class CommitsProvider implements vscode.TreeDataProvider<Node> {
     return this.compareMode;
   }
 
-  setMarkedHash(hash: string | undefined): void {
-    this.markedHash = hash;
+  setMarks(baseHash: string | undefined, targetHash: string | undefined): void {
+    this.baseHash = baseHash;
+    this.targetHash = targetHash;
     this.refresh();
   }
 
@@ -141,9 +156,11 @@ export class CommitsProvider implements vscode.TreeDataProvider<Node> {
         if (commits.length === 0) {
           return [new MessageNode('No commits in this repository.')];
         }
-        return commits.map(
-          (c) => new CommitNode(c, this.repoRoot!, c.hash === this.markedHash, this.compareMode),
-        );
+        return commits.map((c) => {
+          const mark: CommitMark =
+            c.hash === this.baseHash ? 'base' : c.hash === this.targetHash ? 'target' : undefined;
+          return new CommitNode(c, this.repoRoot!, mark, this.compareMode);
+        });
       } catch (err) {
         return [new MessageNode(`git log failed: ${(err as Error).message}`)];
       }

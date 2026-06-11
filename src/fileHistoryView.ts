@@ -66,6 +66,10 @@ export class FileHistoryProvider implements vscode.TreeDataProvider<Node> {
     this._onDidChange.fire(undefined);
   }
 
+  hasFile(): boolean {
+    return this.repoRoot !== undefined && this.repoRelPath !== undefined;
+  }
+
   getTreeItem(element: Node): vscode.TreeItem {
     return element;
   }

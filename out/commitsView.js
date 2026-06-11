@@ -40,7 +40,7 @@ const vscode = __importStar(require("vscode"));
 const git_1 = require("./git");
 const contentProvider_1 = require("./contentProvider");
 class CommitNode extends vscode.TreeItem {
-    constructor(commit, repoRoot, isMarked = false, compareMode = false) {
+    constructor(commit, repoRoot, mark = undefined, compareMode = false) {
         super(commit.subject, compareMode
             ? vscode.TreeItemCollapsibleState.None
             : vscode.TreeItemCollapsibleState.Collapsed);
@@ -48,10 +48,17 @@ class CommitNode extends vscode.TreeItem {
         this.repoRoot = repoRoot;
         this.description = `${commit.shortHash} · ${commit.author} · ${commit.relativeDate}`;
         this.tooltip = `${commit.hash}\n${commit.author} <${commit.date}>\n\n${commit.subject}`;
-        this.iconPath = new vscode.ThemeIcon(isMarked ? 'check' : 'git-commit');
         this.contextValue = 'gitviewer.commit';
-        if (isMarked) {
-            this.description = `✓ base · ${this.description}`;
+        if (mark === 'base') {
+            this.iconPath = new vscode.ThemeIcon('arrow-right', new vscode.ThemeColor('charts.blue'));
+            this.description = `◀ base · ${this.description}`;
+        }
+        else if (mark === 'target') {
+            this.iconPath = new vscode.ThemeIcon('check', new vscode.ThemeColor('charts.green'));
+            this.description = `▶ target · ${this.description}`;
+        }
+        else {
+            this.iconPath = new vscode.ThemeIcon('git-commit');
         }
         if (compareMode) {
             this.command = {
@@ -134,8 +141,9 @@ class CommitsProvider {
     isCompareMode() {
         return this.compareMode;
     }
-    setMarkedHash(hash) {
-        this.markedHash = hash;
+    setMarks(baseHash, targetHash) {
+        this.baseHash = baseHash;
+        this.targetHash = targetHash;
         this.refresh();
     }
     getRepository() {
@@ -157,7 +165,10 @@ class CommitsProvider {
                 if (commits.length === 0) {
                     return [new MessageNode('No commits in this repository.')];
                 }
-                return commits.map((c) => new CommitNode(c, this.repoRoot, c.hash === this.markedHash, this.compareMode));
+                return commits.map((c) => {
+                    const mark = c.hash === this.baseHash ? 'base' : c.hash === this.targetHash ? 'target' : undefined;
+                    return new CommitNode(c, this.repoRoot, mark, this.compareMode);
+                });
             }
             catch (err) {
                 return [new MessageNode(`git log failed: ${err.message}`)];
