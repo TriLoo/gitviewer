@@ -28,6 +28,11 @@
     "views": {
       "gitviewer": [
         {
+          "id": "gitviewer.overview",
+          "name": "Changes",
+          "icon": "$(diff)"
+        },
+        {
           "id": "gitviewer.commits",
           "name": "Commits",
           "icon": "$(git-commit)"
@@ -40,6 +45,10 @@
       ]
     },
     "viewsWelcome": [
+      {
+        "view": "gitviewer.overview",
+        "contents": "No git repository detected in the open workspace.\nUse 'Select Repository' to pick one."
+      },
       {
         "view": "gitviewer.commits",
         "contents": "No git repository detected in the open workspace.\nOpen a folder that contains a git repository to browse commits."
@@ -68,13 +77,25 @@
         "category": "Git Viewer"
       },
       {
+        "command": "gitviewer.openWorkingChange",
+        "title": "Open Change (Diff)",
+        "category": "Git Viewer"
+      },
+      {
         "command": "gitviewer.markCommitForComparison",
         "title": "Select Commit for Compare",
-        "category": "Git Viewer"
+        "category": "Git Viewer",
+        "icon": "$(check)"
       },
       {
         "command": "gitviewer.compareWithMarkedCommit",
         "title": "Compare with Selected Commit",
+        "category": "Git Viewer",
+        "icon": "$(git-compare)"
+      },
+      {
+        "command": "gitviewer.clearComparisonMark",
+        "title": "Clear Compare Selection",
         "category": "Git Viewer"
       },
       {
@@ -99,6 +120,16 @@
           "command": "gitviewer.refresh",
           "when": "view == gitviewer.fileHistory",
           "group": "navigation@2"
+        },
+        {
+          "command": "gitviewer.selectRepository",
+          "when": "view == gitviewer.overview",
+          "group": "navigation@1"
+        },
+        {
+          "command": "gitviewer.refresh",
+          "when": "view == gitviewer.overview",
+          "group": "navigation@2"
         }
       ],
       "view/item/context": [
@@ -111,6 +142,16 @@
           "command": "gitviewer.compareWithMarkedCommit",
           "when": "viewItem == gitviewer.commit && gitviewer.hasMarkedCommit",
           "group": "1_compare@2"
+        },
+        {
+          "command": "gitviewer.compareWithMarkedCommit",
+          "when": "viewItem == gitviewer.commit && gitviewer.hasMarkedCommit",
+          "group": "inline@1"
+        },
+        {
+          "command": "gitviewer.clearComparisonMark",
+          "when": "viewItem == gitviewer.commit && gitviewer.hasMarkedCommit",
+          "group": "1_compare@3"
         }
       ]
     }

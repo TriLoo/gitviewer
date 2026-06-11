@@ -6,12 +6,15 @@ import { makeUri } from './contentProvider';
 type Node = CommitNode | FileNode | MessageNode;
 
 export class CommitNode extends vscode.TreeItem {
-  constructor(public readonly commit: Commit, public readonly repoRoot: string) {
+  constructor(public readonly commit: Commit, public readonly repoRoot: string, isMarked = false) {
     super(commit.subject, vscode.TreeItemCollapsibleState.Collapsed);
     this.description = `${commit.shortHash} · ${commit.author} · ${commit.relativeDate}`;
     this.tooltip = `${commit.hash}\n${commit.author} <${commit.date}>\n\n${commit.subject}`;
-    this.iconPath = new vscode.ThemeIcon('git-commit');
+    this.iconPath = new vscode.ThemeIcon(isMarked ? 'check' : 'git-commit');
     this.contextValue = 'gitviewer.commit';
+    if (isMarked) {
+      this.description = `✓ compare base · ${this.description}`;
+    }
   }
 }
 
@@ -59,9 +62,15 @@ export class CommitsProvider implements vscode.TreeDataProvider<Node> {
   readonly onDidChangeTreeData = this._onDidChange.event;
 
   private repoRoot: string | undefined;
+  private markedHash: string | undefined;
 
   setRepository(repoRoot: string | undefined): void {
     this.repoRoot = repoRoot;
+    this.refresh();
+  }
+
+  setMarkedHash(hash: string | undefined): void {
+    this.markedHash = hash;
     this.refresh();
   }
 
@@ -87,7 +96,7 @@ export class CommitsProvider implements vscode.TreeDataProvider<Node> {
         if (commits.length === 0) {
           return [new MessageNode('No commits in this repository.')];
         }
-        return commits.map((c) => new CommitNode(c, this.repoRoot!));
+        return commits.map((c) => new CommitNode(c, this.repoRoot!, c.hash === this.markedHash));
       } catch (err) {
         return [new MessageNode(`git log failed: ${(err as Error).message}`)];
       }

@@ -40,14 +40,17 @@ const vscode = __importStar(require("vscode"));
 const git_1 = require("./git");
 const contentProvider_1 = require("./contentProvider");
 class CommitNode extends vscode.TreeItem {
-    constructor(commit, repoRoot) {
+    constructor(commit, repoRoot, isMarked = false) {
         super(commit.subject, vscode.TreeItemCollapsibleState.Collapsed);
         this.commit = commit;
         this.repoRoot = repoRoot;
         this.description = `${commit.shortHash} · ${commit.author} · ${commit.relativeDate}`;
         this.tooltip = `${commit.hash}\n${commit.author} <${commit.date}>\n\n${commit.subject}`;
-        this.iconPath = new vscode.ThemeIcon('git-commit');
+        this.iconPath = new vscode.ThemeIcon(isMarked ? 'check' : 'git-commit');
         this.contextValue = 'gitviewer.commit';
+        if (isMarked) {
+            this.description = `✓ compare base · ${this.description}`;
+        }
     }
 }
 exports.CommitNode = CommitNode;
@@ -96,6 +99,10 @@ class CommitsProvider {
         this.repoRoot = repoRoot;
         this.refresh();
     }
+    setMarkedHash(hash) {
+        this.markedHash = hash;
+        this.refresh();
+    }
     getRepository() {
         return this.repoRoot;
     }
@@ -115,7 +122,7 @@ class CommitsProvider {
                 if (commits.length === 0) {
                     return [new MessageNode('No commits in this repository.')];
                 }
-                return commits.map((c) => new CommitNode(c, this.repoRoot));
+                return commits.map((c) => new CommitNode(c, this.repoRoot, c.hash === this.markedHash));
             }
             catch (err) {
                 return [new MessageNode(`git log failed: ${err.message}`)];

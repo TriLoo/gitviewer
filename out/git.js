@@ -40,6 +40,10 @@ exports.getCommitFiles = getCommitFiles;
 exports.getDiffFiles = getDiffFiles;
 exports.getFileAtRef = getFileAtRef;
 exports.getParent = getParent;
+exports.isClean = isClean;
+exports.getHeadCommit = getHeadCommit;
+exports.getCommitFilesWithStats = getCommitFilesWithStats;
+exports.getWorkingChanges = getWorkingChanges;
 const child_process_1 = require("child_process");
 const fs = __importStar(require("fs"));
 const path = __importStar(require("path"));
@@ -189,5 +193,86 @@ async function getParent(repoRoot, hash) {
     catch {
         return undefined;
     }
+}
+/** True if the working tree (tracked + untracked) has no changes. */
+async function isClean(repoRoot) {
+    const out = await run(repoRoot, ['status', '--porcelain']);
+    return out.trim().length === 0;
+}
+/** The most recent commit, or undefined for a repo with no commits. */
+async function getHeadCommit(repoRoot) {
+    const commits = await getLog(repoRoot, 1);
+    return commits[0];
+}
+/**
+ * Parse `git diff --numstat -M` output into a map keyed by post-change path.
+ * Binary files report '-' for both counts; we store undefined for those.
+ */
+function parseNumstat(out) {
+    const map = new Map();
+    for (const raw of out.split('\n')) {
+        const line = raw.trimEnd();
+        if (!line) {
+            continue;
+        }
+        const parts = line.split('\t');
+        if (parts.length < 3) {
+            continue;
+        }
+        const addStr = parts[0];
+        const delStr = parts[1];
+        // For renames numstat emits the new path in the 3rd column.
+        const filePath = parts[parts.length - 1];
+        map.set(filePath, {
+            additions: addStr === '-' ? undefined : Number(addStr),
+            deletions: delStr === '-' ? undefined : Number(delStr),
+        });
+    }
+    return map;
+}
+function mergeNumstat(files, stats) {
+    for (const f of files) {
+        const s = stats.get(f.path);
+        if (s) {
+            f.additions = s.additions;
+            f.deletions = s.deletions;
+        }
+    }
+}
+/** Files changed by a single commit, with +/- line counts. */
+async function getCommitFilesWithStats(repoRoot, hash) {
+    const files = await getCommitFiles(repoRoot, hash);
+    const numstat = await run(repoRoot, ['show', '--first-parent', '--numstat', '--format=', '-M', hash]);
+    mergeNumstat(files, parseNumstat(numstat));
+    return files;
+}
+/**
+ * Uncommitted changes in the working tree (staged + unstaged + untracked),
+ * with +/- line counts. Untracked files are reported as additions.
+ */
+async function getWorkingChanges(repoRoot) {
+    // Tracked changes vs HEAD.
+    const nameStatus = await run(repoRoot, ['diff', 'HEAD', '--name-status', '-M']);
+    const files = parseNameStatus(nameStatus);
+    const numstat = await run(repoRoot, ['diff', 'HEAD', '--numstat', '-M']);
+    mergeNumstat(files, parseNumstat(numstat));
+    // Untracked files: count their line totals as additions.
+    const untracked = await run(repoRoot, ['ls-files', '--others', '--exclude-standard']);
+    for (const raw of untracked.split('\n')) {
+        const p = raw.trim();
+        if (!p) {
+            continue;
+        }
+        let additions;
+        try {
+            const content = fs.readFileSync(path.join(repoRoot, p), 'utf8');
+            additions = content.length === 0 ? 0 : content.split('\n').length;
+        }
+        catch {
+            additions = undefined; // binary or unreadable
+        }
+        files.push({ status: 'A', path: p, additions, deletions: 0 });
+    }
+    return files;
 }
 //# sourceMappingURL=git.js.map
